@@ -1,5 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'dart:ui';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'shader_params.dart';
 
 class ShaderMetadata {
   final String assetKey;
@@ -20,23 +23,40 @@ class ShaderMetadata {
 abstract class CustomShaderBuilder {
   const CustomShaderBuilder();
 
-  /// Build the shader widget with the given metadata and optional child
+  /// Build the shader widget with the given metadata, optional child, and
+  /// current parameter values.
   Widget buildShader(
     ShaderMetadata metadata,
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  );
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  });
 
   Widget? childBuilder(BuildContext context);
 
-  /// Whether this shader requires an image sampler
+  /// Declarative customizable parameters supported by this shader.
+  List<ShaderParam> get params => const [];
+
+  /// Named parameter presets shown in the Studio Customize panel.
+  List<ShaderPreset> get presets => const [];
+
+  /// Whether this shader requires an image sampler (AnimatedSampler).
   bool get requiresImageSampler => true;
 
-  /// Duration of the animation in seconds (null means unbounded/infinite)
+  /// Duration of the animation (null means unbounded/continuous).
   Duration? get animationDuration => const Duration(milliseconds: 1800);
 
-  /// Set shader uniforms
-  void setUniforms(FragmentShader shader, Size size, double time);
+  /// Whether the Dart exporter should generate a Canvas.drawVertices painter
+  /// rather than a FragmentProgram widget.
+  bool get isCustomPainterOnly => false;
+
+  /// Set shader uniforms for the current frame.
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  });
 }
