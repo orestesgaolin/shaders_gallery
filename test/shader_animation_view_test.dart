@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shaders/fullscreen_shader_widget.dart';
@@ -10,22 +10,20 @@ import 'package:shaders/widgets/shader_animation_view.dart';
 
 class _SpyShaderBuilder extends CustomShaderBuilder {
   _SpyShaderBuilder({
-    required Duration? duration,
+    required this.animationDuration,
     this.onChildBuild,
     this.onSetUniforms,
     this.onBuildShader,
-  }) : _duration = duration;
+  });
 
-  final Duration? _duration;
+  @override
+  final Duration? animationDuration;
   final VoidCallback? onChildBuild;
   final void Function(double time)? onSetUniforms;
   final void Function(Widget? child)? onBuildShader;
 
   @override
   bool get requiresImageSampler => false;
-
-  @override
-  Duration? get animationDuration => _duration;
 
   @override
   void setUniforms(FragmentShader shader, Size size, double time) {
@@ -75,7 +73,7 @@ void main() {
     final seenShaderBuilders = <ShaderBuilder>{};
 
     final builder = _SpyShaderBuilder(
-      duration: const Duration(milliseconds: 1800),
+      animationDuration: const Duration(milliseconds: 1800),
       onChildBuild: () => childBuildCount++,
       onSetUniforms: recordedTimes.add,
       onBuildShader: seenChildren.add,
@@ -133,7 +131,7 @@ void main() {
     final seenShaderBuilders = <ShaderBuilder>{};
 
     final builder = _SpyShaderBuilder(
-      duration: null,
+      animationDuration: null,
       onChildBuild: () => childBuildCount++,
       onSetUniforms: recordedTimes.add,
     );
@@ -181,11 +179,11 @@ void main() {
     final unboundedTimes = <double>[];
 
     final boundedBuilder = _SpyShaderBuilder(
-      duration: const Duration(milliseconds: 1800),
+      animationDuration: const Duration(milliseconds: 1800),
       onSetUniforms: boundedTimes.add,
     );
     final unboundedBuilder = _SpyShaderBuilder(
-      duration: null,
+      animationDuration: null,
       onSetUniforms: unboundedTimes.add,
     );
 
