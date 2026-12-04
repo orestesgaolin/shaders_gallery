@@ -229,7 +229,6 @@ final shaders = [
     backgroundColor: Colors.black,
     aspectRatio: 1,
   ),
-  // glitch.frag
   ShaderInfo(
     assetKey: 'shaders/distorted_motion.frag',
     name: 'Distorted Motion',
@@ -297,11 +296,6 @@ final shaders = [
 ];
 
 List<ShaderInfo> sortedShaders = List.from(shaders)..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
-
-// Helper function to create URL-safe shader names
-String shaderNameToPath(String name) {
-  return name.toLowerCase().replaceAll(' ', '-');
-}
 
 // Helper function to find shader by path
 ShaderInfo? findShaderByPath(String path) {
