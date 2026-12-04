@@ -67,3 +67,4 @@ flutter:
     - shaders/halftone_cmyk.frag
     - shaders/image_dithering.frag
     - shaders/water.frag
+    - shaders/wrap.frag
