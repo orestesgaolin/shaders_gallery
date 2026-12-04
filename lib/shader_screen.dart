@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -216,14 +219,16 @@ class _ShaderScreenState extends State<ShaderScreen> {
       ignoreDefaultAspectRatio: _aspect != StageAspect.fill,
     );
 
-    Widget framed = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.border),
-        color: widget.shaderInfo.backgroundColor ?? const Color(0xFF080B10),
+    Widget framed = RepaintBoundary(
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.border),
+          color: widget.shaderInfo.backgroundColor ?? const Color(0xFF080B10),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: shaderView,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: shaderView,
     );
 
     if (_aspect.ratio != null) {
@@ -240,7 +245,9 @@ class _ShaderScreenState extends State<ShaderScreen> {
       child: Stack(
         children: [
           Positioned.fill(
-            child: CustomPaint(painter: _DotGridPainter(colors.border.withValues(alpha: 0.45))),
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _DotGridPainter(colors.border.withValues(alpha: 0.45))),
+            ),
           ),
           Positioned.fill(
             child: Padding(
@@ -277,16 +284,18 @@ class _ShaderScreenState extends State<ShaderScreen> {
             left: 12,
             right: 12,
             child: Center(
-              child: StudioTransportBar(
-                playing: _playing,
-                speed: _speed,
-                aspect: _aspect,
-                timeNotifier: _timeNotifier,
-                showAspectControls: showAspectControls,
-                onTogglePlay: () => setState(() => _playing = !_playing),
-                onSpeedChanged: (s) => setState(() => _speed = s),
-                onAspectChanged: (a) => setState(() => _aspect = a),
-                onToggleFullscreen: () => setState(() => _fullscreen = true),
+              child: RepaintBoundary(
+                child: StudioTransportBar(
+                  playing: _playing,
+                  speed: _speed,
+                  aspect: _aspect,
+                  timeNotifier: _timeNotifier,
+                  showAspectControls: showAspectControls,
+                  onTogglePlay: () => setState(() => _playing = !_playing),
+                  onSpeedChanged: (s) => setState(() => _speed = s),
+                  onAspectChanged: (a) => setState(() => _aspect = a),
+                  onToggleFullscreen: () => setState(() => _fullscreen = true),
+                ),
               ),
             ),
           ),
@@ -348,18 +357,45 @@ class _ShaderScreenState extends State<ShaderScreen> {
 }
 
 class _DotGridPainter extends CustomPainter {
-  const _DotGridPainter(this.color);
+  _DotGridPainter(this.color);
   final Color color;
+
+  static Size? _cachedSize;
+  static Float32List? _cachedPoints;
+
+  static Float32List _pointsFor(Size size) {
+    if (_cachedSize == size && _cachedPoints != null) {
+      return _cachedPoints!;
+    }
+    const step = 20.0;
+    final cols = ((size.width - step / 2) / step).floor() + 1;
+    final rows = ((size.height - step / 2) / step).floor() + 1;
+    if (cols <= 0 || rows <= 0) {
+      return Float32List(0);
+    }
+    final pts = Float32List(cols * rows * 2);
+    var idx = 0;
+    for (var r = 0; r < rows; r++) {
+      final y = step / 2 + r * step;
+      for (var c = 0; c < cols; c++) {
+        pts[idx++] = step / 2 + c * step;
+        pts[idx++] = y;
+      }
+    }
+    _cachedSize = size;
+    _cachedPoints = pts;
+    return pts;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    const step = 20.0;
-    for (double y = step / 2; y < size.height; y += step) {
-      for (double x = step / 2; x < size.width; x += step) {
-        canvas.drawCircle(Offset(x, y), 0.9, paint);
-      }
-    }
+    final pts = _pointsFor(size);
+    if (pts.isEmpty) return;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawRawPoints(ui.PointMode.points, pts, paint);
   }
 
   @override

@@ -26,8 +26,27 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
     'assets/images/great_wave.jpg',
   ];
 
-  static List<ui.Image>? _images;
-  static Future<List<ui.Image>>? _future;
+  static final List<ui.Image?> _images = List<ui.Image?>.filled(_assetKeys.length, null);
+  static bool _loadingStarted = false;
+  static final ValueNotifier<int> _loadedCount = ValueNotifier<int>(0);
+
+  static void _ensureLoading() {
+    if (_loadingStarted) return;
+    _loadingStarted = true;
+    // Decode the first image immediately for fastest time-to-first-frame, then
+    // warm the remaining two images in parallel in the background.
+    _decode(_assetKeys[0]).then((first) {
+      _images[0] = first;
+      _loadedCount.value = _loadedCount.value + 1;
+      for (var i = 1; i < _assetKeys.length; i++) {
+        final idx = i;
+        _decode(_assetKeys[idx]).then((img) {
+          _images[idx] = img;
+          _loadedCount.value = _loadedCount.value + 1;
+        });
+      }
+    });
+  }
 
   static Future<ui.Image> _decode(String key) async {
     final data = await rootBundle.load(key);
@@ -70,7 +89,8 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
   @override
   Duration? get animationDuration => null;
 
-  double _effectiveTime(double time, ShaderParamValues paramValues) {
+  @override
+  double effectiveTime(double time, ShaderParamValues paramValues) {
     if (continuous) {
       return time;
     }
@@ -78,7 +98,11 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
     if (cyclePos > _imageCycleSeconds - _imageFadeSeconds - 0.05) {
       return time;
     }
-    return (time / _typeCycleSeconds).floorToDouble() * _typeCycleSeconds;
+    // When a fixed dither matrix is chosen (ditherType != 0), the visual output
+    // does not change at the 3s mode-cycle boundary — hold until the 6s fade.
+    final ditherType = (paramValues['ditherType'] as int?) ?? 0;
+    final step = ditherType == 0 ? _typeCycleSeconds : _imageCycleSeconds;
+    return (time / step).floorToDouble() * step;
   }
 
   @override
@@ -91,7 +115,7 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
-      ..setFloat(2, _effectiveTime(time, paramValues));
+      ..setFloat(2, effectiveTime(time, paramValues));
     applyShaderParams(shader, params, paramValues);
   }
 
@@ -104,22 +128,25 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
     Widget? child, {
     ShaderParamValues paramValues = const {},
   }) {
-    final images = _images;
+    _ensureLoading();
+    final effTime = effectiveTime(time, paramValues);
     final paramSig = Object.hashAll(params.map((p) => paramValues[p.key] ?? p.defaultValue));
-    if (images == null) {
-      _future ??= Future.wait(_assetKeys.map(_decode)).then((list) => _images = list);
-      return FutureBuilder<List<ui.Image>>(
-        future: _future,
-        builder: (context, snapshot) {
-          final loaded = snapshot.data;
-          if (loaded == null) {
-            return const SizedBox.expand();
-          }
-          return _paint(shader, _effectiveTime(time, paramValues), paramSig, loaded);
-        },
-      );
+
+    if (_images[0] != null && _images[1] != null && _images[2] != null) {
+      return _paint(shader, effTime, paramSig, _images.cast<ui.Image>());
     }
-    return _paint(shader, _effectiveTime(time, paramValues), paramSig, images);
+
+    return ValueListenableBuilder<int>(
+      valueListenable: _loadedCount,
+      builder: (context, loaded, _) {
+        final first = _images[0];
+        if (first == null) {
+          return const SizedBox.expand();
+        }
+        final ready = <ui.Image>[first, _images[1] ?? first, _images[2] ?? first];
+        return _paint(shader, effTime, paramSig ^ loaded, ready);
+      },
+    );
   }
 
   Widget _paint(ui.FragmentShader shader, double effectiveTime, int paramSig, List<ui.Image> images) {

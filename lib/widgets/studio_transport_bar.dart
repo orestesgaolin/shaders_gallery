@@ -67,12 +67,12 @@ class StudioTransportBar extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             SizedBox(
-              width: 54,
+              width: 48,
               child: ValueListenableBuilder<double>(
                 valueListenable: timeNotifier,
                 builder: (context, time, _) {
                   return Text(
-                    '${time.toStringAsFixed(2)}s',
+                    '${time.toStringAsFixed(1)}s',
                     textAlign: TextAlign.center,
                     style: studioMonoStyle(colors, fontSize: 11.5, color: colors.textMuted),
                   );
