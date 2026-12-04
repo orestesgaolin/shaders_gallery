@@ -60,12 +60,32 @@ void main() {
     expect(pubspec, contains('shaders/image_dithering.frag'));
   });
 
-  test('All 9 flagship customizable shaders declare non-empty params and presets', () {
+  test('All 10 flagship customizable shaders declare non-empty params and presets', () {
     final customizable = shaders.where((s) => s.builder.params.isNotEmpty).toList();
-    expect(customizable.length, 9);
+    expect(customizable.length, 10);
     for (final s in customizable) {
       expect(s.builder.presets, isNotEmpty, reason: '${s.name} should include presets');
     }
+  });
+
+  test('Wrap shader exports customized preset uniforms accurately to Dart', () {
+    final wrap = findShaderByPath('wrap')!;
+    final ribbons = wrap.builder.presets.firstWhere((p) => p.name == 'Ribbons');
+    final values = {
+      ...defaultParamValues(wrap.builder.params),
+      ...ribbons.values,
+      'warp': 0.35,
+    };
+
+    final dart = generateDartWidgetCode(wrap, values);
+    expect(dart, contains('class WrapShaderWidget extends StatefulWidget'));
+    expect(dart, contains("fromAsset('shaders/wrap.frag')"));
+    expect(dart, contains('this.look = 1,'));
+    expect(dart, contains('this.palette = 1,'));
+    expect(dart, contains('this.warp = 0.35,'));
+    expect(dart, contains('..setFloat(3, look.toDouble())'));
+    expect(dart, contains('..setFloat(4, palette.toDouble())'));
+    expect(dart, contains('..setFloat(8, warp)'));
   });
 
   testWidgets('ShaderScreen renders desktop workbench, switches presets, and updates Dart Export', (

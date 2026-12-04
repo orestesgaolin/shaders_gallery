@@ -23,6 +23,7 @@ import 'shader_builder.dart';
 import 'shader_params.dart';
 import 'shader_screen.dart';
 import 'theme/studio_theme.dart';
+import 'wrap_shader_builder.dart';
 
 void main() {
   usePathUrlStrategy();
@@ -78,6 +79,21 @@ class ShaderInfo {
 }
 
 final shaders = [
+  ShaderInfo(
+    name: 'Wrap',
+    assetKey: 'shaders/wrap.frag',
+    description:
+        'Spotify Wrapped-inspired thermal false-colour shader: concentric rings, soft diagonal streaks '
+        'and rainbow bands drifting through moving film grain. Ported from ittybitty.dev (MIT).',
+    sourceUrl: 'https://ittybitty.dev/shaders/wrap',
+    githubSourcePath: 'lib/wrap_shader_builder.dart',
+    author: 'Blake Cyze (ittybitty.dev)',
+    dateAdded: DateTime(2026, 12, 4),
+    builder: const WrapShaderBuilder(),
+    path: 'wrap',
+    category: ShaderCategory.generative,
+    backgroundColor: const Color(0xFF1C1C1C),
+  ),
   ShaderInfo(
     name: 'Image Dithering',
     assetKey: 'shaders/image_dithering.frag',
