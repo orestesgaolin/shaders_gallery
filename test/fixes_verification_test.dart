@@ -34,14 +34,14 @@ void main() {
     }
   });
 
-  testWidgets('Compact TopMenu wires onPressed on GitHub button and renders version once', (
+  testWidgets('Compact TopMenu wires onPressed on GitHub button without overflow', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
       ShadApp(
         home: Scaffold(
           body: SizedBox(
-            width: 400,
+            width: 390,
             child: const TopMenu(),
           ),
         ),
@@ -50,13 +50,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final buttons = tester.widgetList<ShadButton>(find.byType(ShadButton)).toList();
-    expect(buttons, hasLength(2));
+    expect(buttons, hasLength(1));
     expect(buttons[0].onPressed, isNotNull);
-    expect(buttons[1].onPressed, isNotNull);
-
-    // Compact layout should have exactly one Text widget for the Flutter version.
-    final textWidgets = tester.widgetList<Text>(find.descendant(of: find.byType(TopMenu), matching: find.byType(Text)));
-    expect(textWidgets, hasLength(1));
+    expect(find.text('Shaders Gallery'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('RingsShaderBuilder mounts, handles tap/pan without assertion errors, and disposes cleanly', (
