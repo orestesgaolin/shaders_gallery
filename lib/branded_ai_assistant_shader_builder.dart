@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'dart:ui';
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class BrandedAiAssistantShaderBuilder extends CustomShaderBuilder {
   const BrandedAiAssistantShaderBuilder();
@@ -12,7 +13,12 @@ class BrandedAiAssistantShaderBuilder extends CustomShaderBuilder {
   Duration? get animationDuration => null; // Unbounded animation
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
@@ -25,8 +31,9 @@ class BrandedAiAssistantShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     return ClipRect(
       child: MouseRegion(
         onHover: (event) {

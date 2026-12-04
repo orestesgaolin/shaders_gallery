@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
 import 'dart:ui';
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class DistortedMotionShaderBuilder extends CustomShaderBuilder {
   const DistortedMotionShaderBuilder();
@@ -14,7 +15,12 @@ class DistortedMotionShaderBuilder extends CustomShaderBuilder {
   Duration? get animationDuration => null; // Unbounded animation
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height);
@@ -26,8 +32,9 @@ class DistortedMotionShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     return _ShaderWidget(shader: shader);
   }
 

@@ -1,23 +1,139 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'paper_noise_texture.dart';
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class HalftoneCmykShaderBuilder extends CustomShaderBuilder {
   const HalftoneCmykShaderBuilder();
 
   @override
-  Duration? get animationDuration => null; // Unbounded animation
+  Duration? get animationDuration => null;
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  List<ShaderParam> get params => const [
+    FloatParam(
+      key: 'size',
+      uniformName: 'u_size',
+      uniformIndex: 2,
+      label: 'Dot Pitch',
+      min: 0.05,
+      max: 0.6,
+      step: 0.02,
+      defaultValue: 0.2,
+    ),
+    FloatParam(
+      key: 'contrast',
+      uniformName: 'u_contrast',
+      uniformIndex: 3,
+      label: 'Contrast',
+      min: 0.4,
+      max: 2.0,
+      step: 0.05,
+      defaultValue: 1.0,
+    ),
+    FloatParam(
+      key: 'softness',
+      uniformName: 'u_softness',
+      uniformIndex: 4,
+      label: 'Ink Softness',
+      min: 0.1,
+      max: 1.5,
+      step: 0.05,
+      defaultValue: 1.0,
+    ),
+    FloatParam(
+      key: 'gridNoise',
+      uniformName: 'u_gridNoise',
+      uniformIndex: 5,
+      label: 'Grid Jitter',
+      min: 0.0,
+      max: 0.8,
+      step: 0.05,
+      defaultValue: 0.2,
+    ),
+    FloatParam(
+      key: 'grainOverlay',
+      uniformName: 'u_grainOverlay',
+      uniformIndex: 6,
+      label: 'Paper Grain',
+      min: 0.0,
+      max: 0.8,
+      step: 0.05,
+      defaultValue: 0.0,
+    ),
+    ColorParam(
+      key: 'colorBack',
+      uniformName: 'u_colorBack',
+      uniformIndex: 7,
+      label: 'Paper Stock',
+      defaultValue: Color(0xFFFBFAF5),
+    ),
+  ];
+
+  @override
+  List<ShaderPreset> get presets => const [
+    ShaderPreset(
+      name: 'Default Ink',
+      values: {
+        'size': 0.2,
+        'contrast': 1.0,
+        'softness': 1.0,
+        'gridNoise': 0.2,
+        'grainOverlay': 0.0,
+        'colorBack': Color(0xFFFBFAF5),
+      },
+    ),
+    ShaderPreset(
+      name: 'Coarse Poster',
+      values: {
+        'size': 0.45,
+        'contrast': 1.35,
+        'softness': 0.35,
+        'gridNoise': 0.1,
+        'grainOverlay': 0.15,
+        'colorBack': Color(0xFFFFFFFF),
+      },
+    ),
+    ShaderPreset(
+      name: 'Fine Magazine',
+      values: {
+        'size': 0.08,
+        'contrast': 1.15,
+        'softness': 0.8,
+        'gridNoise': 0.05,
+        'grainOverlay': 0.0,
+        'colorBack': Color(0xFFF8FAFC),
+      },
+    ),
+    ShaderPreset(
+      name: 'Risograph Grain',
+      values: {
+        'size': 0.26,
+        'contrast': 1.2,
+        'softness': 0.65,
+        'gridNoise': 0.55,
+        'grainOverlay': 0.45,
+        'colorBack': Color(0xFFF3ECE0),
+      },
+    ),
+  ];
+
+  @override
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height);
+    applyShaderParams(shader, params, paramValues);
   }
 
   @override
@@ -26,8 +142,9 @@ class HalftoneCmykShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     return withPaperNoiseTexture(
       (noise) => AnimatedSampler(
         (image, size, canvas) {

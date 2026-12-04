@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
 import 'dart:ui';
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class CommonShaderBuilder extends CustomShaderBuilder {
   const CommonShaderBuilder({this.enableMouse = false});
@@ -15,7 +16,12 @@ class CommonShaderBuilder extends CustomShaderBuilder {
   Duration? get animationDuration => null; // Unbounded animation
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
@@ -28,8 +34,9 @@ class CommonShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     var animatedSampler = AnimatedSampler(
       (image, size, canvas) {
         if (requiresImageSampler) {
