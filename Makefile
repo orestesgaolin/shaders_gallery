@@ -20,7 +20,7 @@ build: copy-shaders ## Build the web app (with shader copy)
 
 clean: ## Clean build artifacts and assets
 	flutter clean
-	rm -rf assets/shaders/
+	rm -rf assets/shaders_text/
 	rm -rf build/
 
 dev: install copy-shaders run ## Full development setup and run

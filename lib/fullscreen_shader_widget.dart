@@ -21,20 +21,31 @@ class _FullscreenShaderWidgetState extends State<FullscreenShaderWidget> with Si
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(vsync: this);
+    _configureController();
+  }
+
+  @override
+  void didUpdateWidget(covariant FullscreenShaderWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shaderInfo.assetKey != widget.shaderInfo.assetKey ||
+        oldWidget.shaderInfo.builder.animationDuration != widget.shaderInfo.builder.animationDuration) {
+      _configureController();
+    }
+  }
+
+  void _configureController() {
     final duration = widget.shaderInfo.builder.animationDuration;
+    _controller.reset();
 
     if (duration != null) {
       // Bounded animation
-      _controller = AnimationController(vsync: this, duration: duration);
-      _controller.forward();
+      _controller.duration = duration;
     } else {
       // Unbounded animation - use a long duration
-      _controller = AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 3600),
-      );
-      _controller.forward();
+      _controller.duration = const Duration(seconds: 3600);
     }
+    _controller.forward();
   }
 
   @override
@@ -45,24 +56,22 @@ class _FullscreenShaderWidgetState extends State<FullscreenShaderWidget> with Si
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            return ShaderBuilder(
-              assetKey: widget.shaderInfo.assetKey,
-              (context, shader, _) {
-                final duration = widget.shaderInfo.builder.animationDuration;
-                double timeValue;
+    final shaderChild = widget.shaderInfo.builder.childBuilder(context);
 
-                if (duration != null) {
-                  // Bounded animation - use a simple normalized value
-                  timeValue = _controller.value;
-                } else {
-                  // Unbounded animation - use controller value as continuous time
-                  timeValue = _controller.value * _controller.duration!.inSeconds;
-                }
+    return ShaderBuilder(
+      assetKey: widget.shaderInfo.assetKey,
+      child: shaderChild,
+      (context, shader, cachedChild) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            return AnimatedBuilder(
+              animation: _controller,
+              child: cachedChild,
+              builder: (context, child) {
+                final duration = widget.shaderInfo.builder.animationDuration;
+                final double timeValue = duration != null
+                    ? _controller.value
+                    : _controller.value * _controller.duration!.inSeconds;
 
                 widget.shaderInfo.builder.setUniforms(shader, constraints.biggest, timeValue);
 
@@ -72,7 +81,7 @@ class _FullscreenShaderWidgetState extends State<FullscreenShaderWidget> with Si
                     shader,
                     constraints.biggest,
                     timeValue,
-                    widget.shaderInfo.builder.childBuilder(context),
+                    child,
                   ),
                 );
               },

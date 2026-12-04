@@ -11,10 +11,10 @@ Future<void> main() async {
   final shaderDir = Directory('shaders');
   final assetsShaderDir = Directory('assets/shaders_text');
   
-  // Ensure assets/shaders directory exists
+  // Ensure assets/shaders_text directory exists
   if (!await assetsShaderDir.exists()) {
     await assetsShaderDir.create(recursive: true);
-    print('📁 Created assets/shaders directory');
+    print('📁 Created assets/shaders_text directory');
   }
   
   // Get all .frag files from shaders directory
@@ -29,7 +29,7 @@ Future<void> main() async {
     return;
   }
   
-  // Copy each shader file to assets/shaders
+  // Copy each shader file to assets/shaders_text
   for (final shaderFile in shaderFiles) {
     final fileName = shaderFile.path.split('/').last;
     final targetFile = File('assets/shaders_text/$fileName');

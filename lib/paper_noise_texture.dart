@@ -9,10 +9,18 @@ Future<ui.Image>? _noiseFuture;
 Future<ui.Image> _loadNoiseTexture() async {
   final data = await rootBundle.load('assets/textures/paper_noise.png');
   final buffer = await ui.ImmutableBuffer.fromUint8List(data.buffer.asUint8List());
-  final descriptor = await ui.ImageDescriptor.encoded(buffer);
-  final codec = await descriptor.instantiateCodec();
-  final frame = await codec.getNextFrame();
-  return frame.image;
+  ui.ImageDescriptor? descriptor;
+  ui.Codec? codec;
+  try {
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    codec = await descriptor.instantiateCodec();
+    final frame = await codec.getNextFrame();
+    return frame.image;
+  } finally {
+    codec?.dispose();
+    descriptor?.dispose();
+    buffer.dispose();
+  }
 }
 
 /// Builds [builder] once the pre-computed randomizer texture shared by the

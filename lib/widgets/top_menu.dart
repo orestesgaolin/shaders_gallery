@@ -35,18 +35,17 @@ class TopMenu extends StatelessWidget {
                   child: Icon(Icons.home, size: 20),
                 ),
                 const Spacer(),
-                GestureDetector(
-                  onTap: () {
+                ShadButton.outline(
+                  onPressed: () {
                     launchUrl(Uri.parse('https://github.com/orestesgaolin/shaders_gallery'));
                   },
-                  child: ShadButton.outline(
-                    child: const Icon(Icons.code, size: 20),
-                  ),
+                  child: const Icon(Icons.code, size: 20),
                 ),
-                Text(FlutterVersion.version ?? ''),
-                if (isRunningWithWasm) ...[
-                  Text('${FlutterVersion.version} (WASM)'),
-                ],
+                Text(
+                  isRunningWithWasm
+                      ? '${FlutterVersion.version ?? ''} (WASM)'.trim()
+                      : (FlutterVersion.version ?? ''),
+                ),
               ],
             ),
           );

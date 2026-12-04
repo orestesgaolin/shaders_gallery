@@ -62,6 +62,14 @@ class _NoiseShaderWidgetState extends State<NoiseShaderWidget> {
   }
 
   @override
+  void didUpdateWidget(covariant NoiseShaderWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shader != widget.shader) {
+      widget.shader.setFloat(3, intensity);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Column(
       children: [

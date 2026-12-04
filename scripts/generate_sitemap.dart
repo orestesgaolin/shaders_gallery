@@ -7,17 +7,29 @@ void main() async {
   print('🗺️  Generating sitemap.xml for Shader Gallery...');
 
   const baseUrl = 'https://roszkowski.dev/shaders_gallery';
-  const currentDate = '2025-07-30'; // Update this to current date
+  final currentDate = DateTime.now().toUtc().toIso8601String().split('T').first;
 
-  // Define all shader paths (matching your ShaderInfo list)
-  final shaderPaths = [
-    'ntsc-shader',
-    'crt-shader',
-    'noise-shader',
-    'noise-overlay-shader',
-    'rings-shader',
-    'clearly-bug-shader',
-  ];
+  // Extract all shader paths from lib/main.dart so the sitemap never drifts out of sync.
+  final mainDartFile = File('lib/main.dart');
+  if (!await mainDartFile.exists()) {
+    stderr.writeln('❌ Could not find lib/main.dart');
+    exit(1);
+  }
+  final mainSource = await mainDartFile.readAsString();
+  final shaderBlockMatch = RegExp(r'final shaders = \[(.*?)\];', dotAll: true).firstMatch(mainSource);
+  if (shaderBlockMatch == null) {
+    stderr.writeln('❌ Could not locate shaders list in lib/main.dart');
+    exit(1);
+  }
+  final shaderPaths = RegExp(r"path:\s*'([^']+)'")
+      .allMatches(shaderBlockMatch.group(1)!)
+      .map((m) => m.group(1)!)
+      .toList();
+
+  if (shaderPaths.isEmpty) {
+    stderr.writeln('❌ No shader paths found in lib/main.dart');
+    exit(1);
+  }
 
   // Build sitemap XML
   final sitemap = StringBuffer();

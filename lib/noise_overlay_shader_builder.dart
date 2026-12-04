@@ -36,12 +36,11 @@ class NoiseOverlayShaderBuilder extends CustomShaderBuilder {
 
   @override
   Widget? childBuilder(BuildContext context) {
-    return Center(
+    return const Center(
       child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Container(
+        padding: EdgeInsets.all(24.0),
+        child: ColoredBox(
           color: Colors.blue,
-
           child: SizedBox(
             width: 300,
             height: 200,
@@ -73,6 +72,14 @@ class _NoiseShaderOverlayWidgetState extends State<NoiseShaderOverlayWidget> {
   void initState() {
     super.initState();
     widget.shader.setFloat(2, intensity);
+  }
+
+  @override
+  void didUpdateWidget(covariant NoiseShaderOverlayWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shader != widget.shader) {
+      widget.shader.setFloat(2, intensity);
+    }
   }
 
   @override

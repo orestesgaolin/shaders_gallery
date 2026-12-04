@@ -19,28 +19,55 @@ class ShaderAnimationView extends StatefulWidget {
 }
 
 class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTickerProviderStateMixin {
+  static final Animatable<double> _boundedAnimatable = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 0.0,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 50.0,
+    ),
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 1.0,
+        end: 0.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 50.0,
+    ),
+  ]);
+
   late final AnimationController _controller;
+  late final Animation<double> _boundedAnimation;
 
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(vsync: this);
+    _boundedAnimation = _boundedAnimatable.animate(_controller);
+    _configureController();
+  }
+
+  @override
+  void didUpdateWidget(covariant ShaderAnimationView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shaderInfo.assetKey != widget.shaderInfo.assetKey ||
+        oldWidget.shaderInfo.builder.animationDuration != widget.shaderInfo.builder.animationDuration) {
+      _configureController();
+    }
+  }
+
+  void _configureController() {
     final duration = widget.shaderInfo.builder.animationDuration;
+    _controller.reset();
 
     if (duration != null) {
       // Bounded animation
-      _controller = AnimationController(vsync: this, duration: duration);
-      _controller
-        ..forward()
-        ..repeat(reverse: true);
+      _controller.duration = duration;
+      _controller.repeat(reverse: true);
     } else {
       // Unbounded animation - use a long duration and repeat without reverse
-      _controller = AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 3600), // 1 hour cycle for continuous time
-      );
-      _controller
-        ..forward()
-        ..repeat();
+      _controller.duration = const Duration(seconds: 3600); // 1 hour cycle for continuous time
+      _controller.repeat();
     }
   }
 
@@ -52,43 +79,24 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
 
   @override
   Widget build(BuildContext context) {
+    final shaderChild = widget.shaderInfo.builder.childBuilder(context);
+
     Widget child = Padding(
       padding: widget.shaderInfo.padding ?? EdgeInsets.zero,
-      child: LayoutBuilder(
-        builder: (context, size) {
-          return AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) {
-              return ShaderBuilder(
-                assetKey: widget.shaderInfo.assetKey,
-                (context, shader, _) {
+      child: ShaderBuilder(
+        assetKey: widget.shaderInfo.assetKey,
+        child: shaderChild,
+        (context, shader, cachedChild) {
+          return LayoutBuilder(
+            builder: (context, size) {
+              return AnimatedBuilder(
+                animation: _controller,
+                child: cachedChild,
+                builder: (context, child) {
                   final duration = widget.shaderInfo.builder.animationDuration;
-                  double timeValue;
-
-                  if (duration != null) {
-                    // Bounded animation - use animated value between 0-1
-                    final animation = TweenSequence<double>([
-                      TweenSequenceItem(
-                        tween: Tween<double>(
-                          begin: 0.0,
-                          end: 1.0,
-                        ).chain(CurveTween(curve: Curves.easeInOut)),
-                        weight: 50.0,
-                      ),
-                      TweenSequenceItem(
-                        tween: Tween<double>(
-                          begin: 1.0,
-                          end: 0.0,
-                        ).chain(CurveTween(curve: Curves.easeInOut)),
-                        weight: 50.0,
-                      ),
-                    ]).animate(_controller);
-                    timeValue = animation.value;
-                  } else {
-                    // Unbounded animation - use controller value as continuous time
-                    // Scale the 0-1 controller value to actual time in seconds
-                    timeValue = _controller.value * _controller.duration!.inSeconds;
-                  }
+                  final double timeValue = duration != null
+                      ? _boundedAnimation.value
+                      : _controller.value * _controller.duration!.inSeconds;
 
                   widget.shaderInfo.builder.setUniforms(shader, size.biggest, timeValue);
 
@@ -97,7 +105,7 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
                     shader,
                     size.biggest,
                     timeValue,
-                    widget.shaderInfo.builder.childBuilder(context),
+                    child,
                   );
                 },
               );

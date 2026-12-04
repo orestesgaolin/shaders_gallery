@@ -31,8 +31,6 @@ class MetaTagManagerStub implements MetaTagManagerInterface {
 
   @override
   String getShaderImageUrl(String shaderPath) {
-    // Return the same URL structure for consistency
-    final imageName = '${shaderPath.replaceAll('-', '_')}.png';
-    return '$baseUrl/assets/screenshots/$imageName';
+    return '$baseUrl/assets/screenshots/$shaderPath.png';
   }
 }

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-// import 'dart:ui';
 
 import 'package:integration_test/integration_test_driver_extended.dart';
 import 'package:flutter_driver/flutter_driver.dart';
@@ -30,8 +29,7 @@ Future<void> main() async {
           height: height,
         );
 
-        final croppedFile = File(file.path.replaceAll('.png', '.png'));
-        await croppedFile.writeAsBytes(img.encodePng(croppedImage));
+        await file.writeAsBytes(img.encodePng(croppedImage));
       }
 
       // Return false if the screenshot is invalid.
