@@ -8,3 +8,9 @@ linter:
 formatter:
   trailing_commas: preserve
   page_width: 140
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - web/**
+    - macos/**

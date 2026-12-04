@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'dart:ui';
 import 'shader_builder.dart';
 
