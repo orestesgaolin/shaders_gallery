@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_shaders/flutter_shaders.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'dart:ui';
+
+import 'package:flutter_shaders/flutter_shaders.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class NoiseOverlayShaderBuilder extends CustomShaderBuilder {
   const NoiseOverlayShaderBuilder();
@@ -11,13 +13,40 @@ class NoiseOverlayShaderBuilder extends CustomShaderBuilder {
   bool get requiresImageSampler => true;
 
   @override
-  Duration? get animationDuration => null; // Unbounded animation
+  Duration? get animationDuration => null;
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  List<ShaderParam> get params => const [
+    FloatParam(
+      key: 'filmGrainIntensity',
+      uniformName: 'filmGrainIntensity',
+      uniformIndex: 2,
+      label: 'Grain Intensity',
+      min: 0.0,
+      max: 1.0,
+      step: 0.02,
+      defaultValue: 0.2,
+    ),
+  ];
+
+  @override
+  List<ShaderPreset> get presets => const [
+    ShaderPreset(name: 'Subtle Film', values: {'filmGrainIntensity': 0.2}),
+    ShaderPreset(name: 'ISO 3200', values: {'filmGrainIntensity': 0.65}),
+    ShaderPreset(name: 'Clean', values: {'filmGrainIntensity': 0.0}),
+  ];
+
+  @override
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height);
+    applyShaderParams(shader, params, paramValues);
   }
 
   @override
@@ -26,11 +55,28 @@ class NoiseOverlayShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
-    return NoiseShaderOverlayWidget(
-      shader: shader,
-      child: child,
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
+    return Stack(
+      children: [
+        AnimatedSampler(
+          (image, size, canvas) {
+            shader.setImageSampler(0, image);
+            canvas.drawRect(
+              Rect.fromLTWH(0, 0, size.width, size.height),
+              Paint()..shader = shader,
+            );
+          },
+          child: child ?? const SizedBox(),
+        ),
+        const Center(
+          child: Text(
+            'Noise',
+            style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
     );
   }
 
@@ -47,86 +93,6 @@ class NoiseOverlayShaderBuilder extends CustomShaderBuilder {
           ),
         ),
       ),
-    );
-  }
-}
-
-class NoiseShaderOverlayWidget extends StatefulWidget {
-  const NoiseShaderOverlayWidget({
-    super.key,
-    required this.shader,
-    this.child,
-  });
-
-  final FragmentShader shader;
-  final Widget? child;
-
-  @override
-  State<NoiseShaderOverlayWidget> createState() => _NoiseShaderOverlayWidgetState();
-}
-
-class _NoiseShaderOverlayWidgetState extends State<NoiseShaderOverlayWidget> {
-  double intensity = 0.2;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.shader.setFloat(2, intensity);
-  }
-
-  @override
-  void didUpdateWidget(covariant NoiseShaderOverlayWidget oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.shader != widget.shader) {
-      widget.shader.setFloat(2, intensity);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        AnimatedSampler(
-          (image, size, canvas) {
-            widget.shader.setImageSampler(0, image);
-            canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..shader = widget.shader);
-          },
-
-          child: widget.child ?? const SizedBox(),
-        ),
-        Center(
-          child: Text(
-            'Noise',
-            style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
-          ),
-        ),
-        Positioned(
-          bottom: 0,left: 0, right: 0,
-          child: Row(
-            children: [
-              Expanded(
-                child: Slider(
-                  value: intensity,
-                  min: 0,
-                  max: 1,
-                  onChanged: (value) {
-                    setState(() {
-                      intensity = value;
-                      widget.shader.setFloat(2, intensity);
-                    });
-                  },
-                ),
-              ),
-              Text(
-                'Intensity: ${intensity.toStringAsFixed(2)}',
-                style: GoogleFonts.spaceMono(
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

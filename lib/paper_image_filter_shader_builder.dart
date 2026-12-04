@@ -1,32 +1,25 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
-/// Builder for paper.design image-filter shaders (Image Dithering, Water).
+/// Base builder for paper.design image-filter shaders (Image Dithering, Water).
 ///
-/// Decodes a set of images once and binds the current and next one directly
-/// as shader textures; the cover-fit and crossfade happen inside the shader.
-/// This avoids re-rasterizing a widget subtree with AnimatedSampler on every
-/// frame, keeping the per-frame cost to a single fullscreen quad.
+/// Decodes a set of images once and binds them directly as shader textures;
+/// cover-fit and crossfade happen inside the shader.
 class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
   const PaperImageFilterShaderBuilder({this.continuous = false});
 
-  /// Whether the shader animates every frame (water) or only changes at
-  /// dither-type boundaries and during image crossfades (dithering). For
-  /// non-continuous shaders the time uniform is held between visual changes
-  /// so the painter skips repainting frames that would look identical.
   final bool continuous;
 
   static const _typeCycleSeconds = 3.0;
   static const _imageCycleSeconds = 6.0;
   static const _imageFadeSeconds = 0.7;
 
-  /// The shaders hardcode 3 samplers and IMAGE_CYCLE_SECONDS = 6; keep this
-  /// list length and the cycle in sync with them.
   static const _assetKeys = [
     'assets/images/starry_night.jpg',
     'assets/images/pearl_earring.jpg',
@@ -52,8 +45,6 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
       descriptor?.dispose();
       buffer.dispose();
     }
-    // Convert to raw pixels so the engine can never lazily re-decode the
-    // JPEG mid-animation (a source of frame drops, especially on web)
     final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (byteData == null) {
       return image;
@@ -77,11 +68,9 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
   bool get requiresImageSampler => false;
 
   @override
-  Duration? get animationDuration => null; // Unbounded animation
+  Duration? get animationDuration => null;
 
-  /// Time quantized to the last visual change: continuous during the fade
-  /// window, otherwise held at the last dither-type boundary.
-  double _effectiveTime(double time) {
+  double _effectiveTime(double time, ShaderParamValues paramValues) {
     if (continuous) {
       return time;
     }
@@ -93,11 +82,17 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
   }
 
   @override
-  void setUniforms(ui.FragmentShader shader, Size size, double time) {
+  void setUniforms(
+    ui.FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
-      ..setFloat(2, _effectiveTime(time));
+      ..setFloat(2, _effectiveTime(time, paramValues));
+    applyShaderParams(shader, params, paramValues);
   }
 
   @override
@@ -106,9 +101,11 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
     ui.FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     final images = _images;
+    final paramSig = Object.hashAll(params.map((p) => paramValues[p.key] ?? p.defaultValue));
     if (images == null) {
       _future ??= Future.wait(_assetKeys.map(_decode)).then((list) => _images = list);
       return FutureBuilder<List<ui.Image>>(
@@ -118,17 +115,17 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
           if (loaded == null) {
             return const SizedBox.expand();
           }
-          return _paint(shader, time, loaded);
+          return _paint(shader, _effectiveTime(time, paramValues), paramSig, loaded);
         },
       );
     }
-    return _paint(shader, time, images);
+    return _paint(shader, _effectiveTime(time, paramValues), paramSig, images);
   }
 
-  Widget _paint(ui.FragmentShader shader, double time, List<ui.Image> images) {
+  Widget _paint(ui.FragmentShader shader, double effectiveTime, int paramSig, List<ui.Image> images) {
     return SizedBox.expand(
       child: CustomPaint(
-        painter: _ShaderQuadPainter(shader, _effectiveTime(time), images),
+        painter: _ShaderQuadPainter(shader, effectiveTime, paramSig, images),
       ),
     );
   }
@@ -137,20 +134,254 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
   Widget? childBuilder(BuildContext context) => null;
 }
 
+class ImageDitheringShaderBuilder extends PaperImageFilterShaderBuilder {
+  const ImageDitheringShaderBuilder() : super(continuous: false);
+
+  @override
+  List<ShaderParam> get params => const [
+    EnumParam(
+      key: 'ditherType',
+      uniformName: 'u_ditherType',
+      uniformIndex: 6,
+      label: 'Dither Matrix',
+      options: ['Auto', 'Random', '2×2', '4×4', '8×8'],
+      defaultValue: 0,
+    ),
+    FloatParam(
+      key: 'pxSize',
+      uniformName: 'u_pxSize',
+      uniformIndex: 7,
+      label: 'Pixel Size',
+      min: 1.0,
+      max: 8.0,
+      step: 0.5,
+      defaultValue: 2.0,
+      unit: 'px',
+    ),
+    FloatParam(
+      key: 'colorSteps',
+      uniformName: 'u_colorSteps',
+      uniformIndex: 8,
+      label: 'Color Steps',
+      min: 1.0,
+      max: 6.0,
+      step: 1.0,
+      defaultValue: 2.0,
+    ),
+    BoolParam(
+      key: 'originalColors',
+      uniformName: 'u_originalColors',
+      uniformIndex: 9,
+      label: 'Original Colors',
+      defaultValue: false,
+    ),
+    BoolParam(
+      key: 'inverted',
+      uniformName: 'u_inverted',
+      uniformIndex: 10,
+      label: 'Invert Luminance',
+      defaultValue: false,
+    ),
+    ColorParam(
+      key: 'colorFront',
+      uniformName: 'u_colorFront',
+      uniformIndex: 11,
+      label: 'Foreground Ink',
+      defaultValue: Color(0xFF94FFAF),
+    ),
+    ColorParam(
+      key: 'colorBack',
+      uniformName: 'u_colorBack',
+      uniformIndex: 14,
+      label: 'Background',
+      defaultValue: Color(0xFF000C38),
+    ),
+    ColorParam(
+      key: 'colorHighlight',
+      uniformName: 'u_colorHighlight',
+      uniformIndex: 17,
+      label: 'Highlight',
+      defaultValue: Color(0xFFEAFF94),
+    ),
+  ];
+
+  @override
+  List<ShaderPreset> get presets => const [
+    ShaderPreset(
+      name: 'Matrix Green',
+      values: {
+        'ditherType': 0,
+        'pxSize': 2.0,
+        'colorSteps': 2.0,
+        'originalColors': false,
+        'inverted': false,
+        'colorFront': Color(0xFF94FFAF),
+        'colorBack': Color(0xFF000C38),
+        'colorHighlight': Color(0xFFEAFF94),
+      },
+    ),
+    ShaderPreset(
+      name: 'Newsprint',
+      values: {
+        'ditherType': 4,
+        'pxSize': 2.5,
+        'colorSteps': 2.0,
+        'originalColors': false,
+        'inverted': false,
+        'colorFront': Color(0xFF18181B),
+        'colorBack': Color(0xFFF4F1EA),
+        'colorHighlight': Color(0xFF52525B),
+      },
+    ),
+    ShaderPreset(
+      name: 'Amber CRT',
+      values: {
+        'ditherType': 3,
+        'pxSize': 3.5,
+        'colorSteps': 2.0,
+        'originalColors': false,
+        'inverted': false,
+        'colorFront': Color(0xFFFBBF24),
+        'colorBack': Color(0xFF1A0F05),
+        'colorHighlight': Color(0xFFFEF08A),
+      },
+    ),
+    ShaderPreset(
+      name: 'Retro Color',
+      values: {
+        'ditherType': 3,
+        'pxSize': 3.0,
+        'colorSteps': 4.0,
+        'originalColors': true,
+        'inverted': false,
+      },
+    ),
+  ];
+}
+
+class WaterShaderBuilder extends PaperImageFilterShaderBuilder {
+  const WaterShaderBuilder() : super(continuous: true);
+
+  @override
+  List<ShaderParam> get params => const [
+    FloatParam(
+      key: 'size',
+      uniformName: 'u_size',
+      uniformIndex: 6,
+      label: 'Wave Scale',
+      min: 0.2,
+      max: 2.5,
+      step: 0.05,
+      defaultValue: 1.0,
+    ),
+    FloatParam(
+      key: 'waves',
+      uniformName: 'u_waves',
+      uniformIndex: 7,
+      label: 'Wave Distortion',
+      min: 0.0,
+      max: 1.0,
+      step: 0.05,
+      defaultValue: 0.3,
+    ),
+    FloatParam(
+      key: 'caustic',
+      uniformName: 'u_caustic',
+      uniformIndex: 8,
+      label: 'Caustic Bend',
+      min: 0.0,
+      max: 0.6,
+      step: 0.02,
+      defaultValue: 0.1,
+    ),
+    FloatParam(
+      key: 'highlights',
+      uniformName: 'u_highlights',
+      uniformIndex: 9,
+      label: 'Caustic Glow',
+      min: 0.0,
+      max: 0.4,
+      step: 0.01,
+      defaultValue: 0.07,
+    ),
+    FloatParam(
+      key: 'layering',
+      uniformName: 'u_layering',
+      uniformIndex: 10,
+      label: 'Layering',
+      min: 0.0,
+      max: 1.0,
+      step: 0.05,
+      defaultValue: 0.5,
+    ),
+    ColorParam(
+      key: 'colorHighlight',
+      uniformName: 'u_colorHighlight',
+      uniformIndex: 11,
+      label: 'Highlight Tint',
+      defaultValue: Color(0xFFFFFFFF),
+    ),
+  ];
+
+  @override
+  List<ShaderPreset> get presets => const [
+    ShaderPreset(
+      name: 'Default',
+      values: {
+        'size': 1.0,
+        'waves': 0.3,
+        'caustic': 0.1,
+        'highlights': 0.07,
+        'layering': 0.5,
+        'colorHighlight': Color(0xFFFFFFFF),
+      },
+    ),
+    ShaderPreset(
+      name: 'Calm Pool',
+      values: {
+        'size': 1.5,
+        'waves': 0.15,
+        'caustic': 0.06,
+        'highlights': 0.12,
+        'layering': 0.35,
+        'colorHighlight': Color(0xFFBAE6FD),
+      },
+    ),
+    ShaderPreset(
+      name: 'Deep Storm',
+      values: {
+        'size': 0.65,
+        'waves': 0.8,
+        'caustic': 0.35,
+        'highlights': 0.22,
+        'layering': 0.85,
+        'colorHighlight': Color(0xFF38BDF8),
+      },
+    ),
+    ShaderPreset(
+      name: 'Golden Sun',
+      values: {
+        'size': 1.15,
+        'waves': 0.35,
+        'caustic': 0.16,
+        'highlights': 0.18,
+        'layering': 0.6,
+        'colorHighlight': Color(0xFFFDE68A),
+      },
+    ),
+  ];
+}
+
 class _ShaderQuadPainter extends CustomPainter {
-  _ShaderQuadPainter(this.shader, this.time, this.images);
+  _ShaderQuadPainter(this.shader, this.time, this.paramSignature, this.images);
 
   final ui.FragmentShader shader;
   final double time;
+  final int paramSignature;
   final List<ui.Image> images;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Samplers are (re)bound here rather than at build time: paint runs only
-    // when the effective time actually changed (shouldRepaint below), so the
-    // per-frame sampler-wrapper garbage that caused GC frame drops is gone,
-    // while every real repaint still gets fresh bindings — required on the
-    // web engine, where bindings don't reliably survive across frames.
     for (var i = 0; i < images.length; i++) {
       shader
         ..setFloat(3 + i, images[i].width / images[i].height)
@@ -160,5 +391,6 @@ class _ShaderQuadPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ShaderQuadPainter oldDelegate) => oldDelegate.time != time;
+  bool shouldRepaint(_ShaderQuadPainter oldDelegate) =>
+      oldDelegate.time != time || oldDelegate.paramSignature != paramSignature;
 }

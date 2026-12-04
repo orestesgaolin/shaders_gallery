@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shaders/fullscreen_shader_widget.dart';
 import 'package:shaders/main.dart';
 import 'package:shaders/shader_builder.dart';
+import 'package:shaders/shader_params.dart';
 import 'package:shaders/widgets/shader_animation_view.dart';
 
 class _SpyShaderBuilder extends CustomShaderBuilder {
@@ -26,7 +27,12 @@ class _SpyShaderBuilder extends CustomShaderBuilder {
   bool get requiresImageSampler => false;
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     onSetUniforms?.call(time);
   }
 
@@ -36,8 +42,9 @@ class _SpyShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     onBuildShader?.call(child);
     return child ?? const SizedBox.expand();
   }

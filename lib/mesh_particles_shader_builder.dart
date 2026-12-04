@@ -3,8 +3,9 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'dart:ui';
+
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class MeshParticlesShaderBuilder extends CustomShaderBuilder {
   const MeshParticlesShaderBuilder();
@@ -13,25 +14,100 @@ class MeshParticlesShaderBuilder extends CustomShaderBuilder {
   bool get requiresImageSampler => false;
 
   @override
+  bool get isCustomPainterOnly => true;
+
+  @override
   Duration? get animationDuration => null;
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
-    // No-op: the dummy shader's uniforms may be optimized away by the web
-    // compiler, so calling setFloat would write out of bounds on Skwasm.
+  List<ShaderParam> get params => const [
+    FloatParam(
+      key: 'particleCount',
+      uniformName: 'particleCount',
+      uniformIndex: -1,
+      label: 'Particle Count',
+      min: 512,
+      max: 4096,
+      step: 256,
+      defaultValue: 4096,
+    ),
+    FloatParam(
+      key: 'curl',
+      uniformName: 'curl',
+      uniformIndex: -1,
+      label: 'Orbit Curl',
+      min: 0.0,
+      max: 2.0,
+      step: 0.1,
+      defaultValue: 1.0,
+    ),
+    FloatParam(
+      key: 'hueOffset',
+      uniformName: 'hueOffset',
+      uniformIndex: -1,
+      label: 'Hue Shift',
+      min: 0.0,
+      max: 1.0,
+      step: 0.02,
+      defaultValue: 0.0,
+    ),
+    BoolParam(
+      key: 'showGrid',
+      uniformName: 'showGrid',
+      uniformIndex: -1,
+      label: 'Coordinate Grid',
+      defaultValue: true,
+    ),
+  ];
+
+  @override
+  List<ShaderPreset> get presets => const [
+    ShaderPreset(
+      name: 'Nebula Default',
+      values: {'particleCount': 4096.0, 'curl': 1.0, 'hueOffset': 0.0, 'showGrid': true},
+    ),
+    ShaderPreset(
+      name: 'Starfield',
+      values: {'particleCount': 1536.0, 'curl': 0.2, 'hueOffset': 0.42, 'showGrid': false},
+    ),
+    ShaderPreset(
+      name: 'Solar Swarm',
+      values: {'particleCount': 3072.0, 'curl': 1.7, 'hueOffset': 0.55, 'showGrid': true},
+    ),
+  ];
+
+  @override
+  void setUniforms(
+    ui.FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
+    // No-op: Mesh Particles renders via Canvas.drawVertices in Dart.
   }
 
   @override
   Widget buildShader(
     ShaderMetadata metadata,
-    FragmentShader shader,
+    ui.FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
+    final count = ((paramValues['particleCount'] as num?)?.round() ?? 4096).clamp(256, 4096);
+    final curl = (paramValues['curl'] as num?)?.toDouble() ?? 1.0;
+    final hueOffset = (paramValues['hueOffset'] as num?)?.toDouble() ?? 0.0;
+    final showGrid = (paramValues['showGrid'] as bool?) ?? true;
     return CustomPaint(
       size: Size.infinite,
-      painter: _MeshParticlesPainter(time: time),
+      painter: _MeshParticlesPainter(
+        time: time,
+        activeCount: count,
+        curlScale: curl,
+        hueOffset: hueOffset,
+        showGrid: showGrid,
+      ),
     );
   }
 
@@ -41,22 +117,33 @@ class MeshParticlesShaderBuilder extends CustomShaderBuilder {
 
 class _MeshParticlesPainter extends CustomPainter {
   final double time;
-  _MeshParticlesPainter({required this.time});
+  final int activeCount;
+  final double curlScale;
+  final double hueOffset;
+  final bool showGrid;
 
-  static const int particleCount = 4096;
+  _MeshParticlesPainter({
+    required this.time,
+    required this.activeCount,
+    required this.curlScale,
+    required this.hueOffset,
+    required this.showGrid,
+  });
+
+  static const int maxParticleCount = 4096;
   static const int _seg = 12;
   static const int _vpp = 1 + 2 * _seg;
   static const int _ipp = _seg * 3 + _seg * 6;
   static const int _batchSize = 2048;
   static const double _innerR = 0.8;
 
-  static final Float64List _pRadius = Float64List(particleCount);
-  static final Float64List _pAngle = Float64List(particleCount);
-  static final Float64List _pSpeed = Float64List(particleCount);
-  static final Float64List _pSize = Float64List(particleCount);
-  static final Float64List _pHue = Float64List(particleCount);
-  static final Float64List _pAlpha = Float64List(particleCount);
-  static final Float64List _pPhase = Float64List(particleCount);
+  static final Float64List _pRadius = Float64List(maxParticleCount);
+  static final Float64List _pAngle = Float64List(maxParticleCount);
+  static final Float64List _pSpeed = Float64List(maxParticleCount);
+  static final Float64List _pSize = Float64List(maxParticleCount);
+  static final Float64List _pHue = Float64List(maxParticleCount);
+  static final Float64List _pAlpha = Float64List(maxParticleCount);
+  static final Float64List _pPhase = Float64List(maxParticleCount);
 
   static final Float64List _sCos = Float64List.fromList(
     List.generate(_seg, (i) => cos(i / _seg * 2 * pi)),
@@ -73,7 +160,7 @@ class _MeshParticlesPainter extends CustomPainter {
     if (_initialized) return;
     _initialized = true;
     final rng = Random(1337);
-    for (var i = 0; i < particleCount; i++) {
+    for (var i = 0; i < maxParticleCount; i++) {
       _pRadius[i] = 0.05 + rng.nextDouble() * 0.95;
       _pAngle[i] = rng.nextDouble() * 2 * pi;
       _pSpeed[i] = 0.12 + rng.nextDouble() * 0.62;
@@ -112,7 +199,9 @@ class _MeshParticlesPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..color = const Color(0xFF080E18),
     );
-    _drawGrid(canvas, size);
+    if (showGrid) {
+      _drawGrid(canvas, size);
+    }
     _drawParticles(canvas, size);
   }
 
@@ -125,12 +214,10 @@ class _MeshParticlesPainter extends CustomPainter {
     final halfH = h * 0.5;
     final paint = Paint()..blendMode = BlendMode.plus;
 
-    for (var batch = 0; batch < particleCount; batch += _batchSize) {
-      final batchEnd = min(batch + _batchSize, particleCount);
+    for (var batch = 0; batch < activeCount; batch += _batchSize) {
+      final batchEnd = min(batch + _batchSize, activeCount);
       final count = batchEnd - batch;
 
-      // Fresh arrays per batch — Skwasm reads lazily from the backing buffer,
-      // so reusing a shared buffer across batches corrupts earlier draws.
       final pos = Float32List(count * _vpp * 2);
       final col = Int32List(count * _vpp);
       var vi = 0;
@@ -141,8 +228,8 @@ class _MeshParticlesPainter extends CustomPainter {
         final spd = _pSpeed[p];
         final angle = _pAngle[p] + t * spd;
         final orbit = _pRadius[p] * minSide * 0.46;
-        final wobble = sin(phase + t * 1.37) * minSide * 0.045;
-        final curl = cos(phase * 0.71 + t * 0.91) * minSide * 0.035;
+        final wobble = sin(phase + t * 1.37) * minSide * 0.045 * curlScale;
+        final curl = cos(phase * 0.71 + t * 0.91) * minSide * 0.035 * curlScale;
         final pcx = halfW +
             cos(angle) * (orbit + wobble) +
             cos(angle * 2.13 + phase) * curl;
@@ -160,18 +247,36 @@ class _MeshParticlesPainter extends CustomPainter {
         final coreA = (vAlpha * (1.07 + sparkle * 0.08)).clamp(0.0, 1.0);
         final ringA = (vAlpha * (0.72 + sparkle * 0.08)).clamp(0.0, 1.0);
 
-        final hue = (_pHue[p] + t * 0.015) % 1.0;
+        final hue = (_pHue[p] + hueOffset + t * 0.015) % 1.0;
         final c = 0.76;
         final x = c * (1.0 - ((hue * 6.0) % 2.0 - 1.0).abs());
         final m = 1.0 - c;
         double cr, cg, cb;
         switch ((hue * 6.0).floor() % 6) {
-          case 0:  cr = c + m; cg = x + m; cb = m;
-          case 1:  cr = x + m; cg = c + m; cb = m;
-          case 2:  cr = m; cg = c + m; cb = x + m;
-          case 3:  cr = m; cg = x + m; cb = c + m;
-          case 4:  cr = x + m; cg = m; cb = c + m;
-          default: cr = c + m; cg = m; cb = x + m;
+          case 0:
+            cr = c + m;
+            cg = x + m;
+            cb = m;
+          case 1:
+            cr = x + m;
+            cg = c + m;
+            cb = m;
+          case 2:
+            cr = m;
+            cg = c + m;
+            cb = x + m;
+          case 3:
+            cr = m;
+            cg = x + m;
+            cb = c + m;
+          case 4:
+            cr = x + m;
+            cg = m;
+            cb = c + m;
+          default:
+            cr = c + m;
+            cg = m;
+            cb = x + m;
         }
 
         final centerColor = _packArgb(cr, cg, cb, coreA);
@@ -196,7 +301,7 @@ class _MeshParticlesPainter extends CustomPainter {
 
       final idxCount = count * _ipp;
       final vertices = ui.Vertices.raw(
-        VertexMode.triangles,
+        ui.VertexMode.triangles,
         pos,
         colors: col,
         indices: count == _batchSize
@@ -241,5 +346,10 @@ class _MeshParticlesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MeshParticlesPainter old) => true;
+  bool shouldRepaint(_MeshParticlesPainter old) =>
+      old.time != time ||
+      old.activeCount != activeCount ||
+      old.curlScale != curlScale ||
+      old.hueOffset != hueOffset ||
+      old.showGrid != showGrid;
 }

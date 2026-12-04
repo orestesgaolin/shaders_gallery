@@ -9,6 +9,8 @@ precision mediump float;
 uniform vec2 iResolution;
 uniform float iTime;
 uniform float filmGrainIntensity;
+uniform float u_frequency;
+uniform float u_warp;
 
 out vec4 fragColor;
 
@@ -60,8 +62,8 @@ void main()
     tuv.y *= aspectRatio;
 
     // Wave warp with sine
-    float frequency = 5.;
-    float amplitude = 30.;
+    float frequency = u_frequency;
+    float amplitude = 30. / max(u_warp, 0.1);
     float speed = iTime * 2.;
     tuv.x += sin(tuv.y*frequency+speed)/amplitude;
     tuv.y += sin(tuv.x*frequency*1.5+speed)/(amplitude*.5);

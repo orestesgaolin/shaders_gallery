@@ -11,24 +11,24 @@ precision mediump float;
 
 uniform vec2 iResolution;
 uniform float iTime;
+uniform float u_contrast;
+uniform float u_roughness;
+uniform float u_fiber;
+uniform float u_crumples;
+uniform float u_folds;
+uniform float u_drops;
+uniform float u_scale;
+uniform vec3 u_colorFront;
+uniform vec3 u_colorBack;
 uniform sampler2D u_noiseTexture;
 
 out vec4 fragColor;
 
-const vec4 COLOR_FRONT = vec4(0.624, 0.678, 0.737, 1.0); // #9fadbc
-const vec4 COLOR_BACK = vec4(1.0, 1.0, 1.0, 1.0);        // #ffffff
-const float CONTRAST = 0.3;
-const float ROUGHNESS = 0.4;
-const float FIBER = 0.3;
 const float FIBER_SIZE = 0.2;
-const float CRUMPLES = 0.3;
 const float CRUMPLE_SIZE = 0.35;
-const float FOLDS = 0.65;
 const float FOLD_COUNT = 5.0;
 const float FADE = 0.0;
-const float DROPS = 0.2;
 const float SEED = 5.8;
-const float SCALE = 0.6;
 
 #define TWO_PI 6.28318530718
 #define PI 3.14159265358979323846
@@ -196,17 +196,17 @@ void main() {
   float seed = SEED + .02 * iTime;
 
   vec2 patternUV = uv - .5;
-  patternUV = 5. * patternUV * vec2(aspect, 1.) / SCALE;
+  patternUV = 5. * patternUV * vec2(aspect, 1.) / max(u_scale, 0.05);
 
   vec2 roughnessUv = 1.5 * (fragCoord - .5 * iResolution);
   float roughnessVal = roughness(roughnessUv + vec2(1., 0.)) - roughness(roughnessUv - vec2(1., 0.));
 
   vec2 crumplesUV = fract(patternUV * .02 / CRUMPLE_SIZE - seed) * 32.;
-  float crumples = CRUMPLES * (crumplesShape(crumplesUV + vec2(.05, 0.)) - crumplesShape(crumplesUV));
+  float crumples = u_crumples * (crumplesShape(crumplesUV + vec2(.05, 0.)) - crumplesShape(crumplesUV));
 
   vec2 fiberUV = 2. / FIBER_SIZE * patternUV;
   float fiber = fiberNoise(fiberUV, vec2(0.));
-  fiber = .5 * FIBER * (fiber - 1.);
+  fiber = .5 * u_fiber * (fiber - 1.);
 
   vec2 normal = vec2(0.);
 
@@ -216,7 +216,7 @@ void main() {
   foldsUV = rotate(foldsUV + .007 * cos(seed), .01 * sin(seed));
   vec2 w2 = folds(foldsUV, seed);
 
-  float dropsVal = DROPS * drops(patternUV * 2., seed);
+  float dropsVal = u_drops * drops(patternUV * 2., seed);
 
   float fade = FADE * fbm(.17 * patternUV + 10. * seed);
   fade = clamp(8. * fade * fade * fade, 0., 1.);
@@ -228,25 +228,24 @@ void main() {
   fiber *= mix(1., .5, fade);
   roughnessVal *= mix(1., .5, fade);
 
-  normal += FOLDS * min(5. * CONTRAST, 1.) * 4. * max(vec2(0.), w + w2);
+  float safeContrast = max(u_contrast, 0.01);
+  normal += u_folds * min(5. * safeContrast, 1.) * 4. * max(vec2(0.), w + w2);
   normal += crumples;
   normal += 3. * dropsVal;
-  normal += ROUGHNESS * 1.5 * roughnessVal;
+  normal += u_roughness * 1.5 * roughnessVal;
   normal += fiber;
 
   vec3 lightPos = vec3(1., 2., 1.);
-  float res = dot(normalize(vec3(normal, 9.5 - 9. * pow(CONTRAST, .1))), normalize(lightPos));
+  float res = dot(normalize(vec3(normal, 9.5 - 9. * pow(safeContrast, .1))), normalize(lightPos));
 
-  vec3 fgColor = COLOR_FRONT.rgb * COLOR_FRONT.a;
-  float fgOpacity = COLOR_FRONT.a;
-  vec3 bgColor = COLOR_BACK.rgb * COLOR_BACK.a;
-  float bgOpacity = COLOR_BACK.a;
+  vec3 fgColor = u_colorFront;
+  vec3 bgColor = u_colorBack;
 
   vec3 color = fgColor * res;
-  float opacity = fgOpacity * res;
+  float opacity = res;
 
   color += bgColor * (1. - opacity);
-  opacity += bgOpacity * (1. - opacity);
+  opacity += 1. - opacity;
 
   color -= .007 * dropsVal;
 

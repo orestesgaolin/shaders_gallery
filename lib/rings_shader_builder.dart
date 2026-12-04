@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'dart:ui';
 import 'shader_builder.dart';
+import 'shader_params.dart';
 
 class RingsShaderBuilder extends CustomShaderBuilder {
   const RingsShaderBuilder();
@@ -12,7 +13,12 @@ class RingsShaderBuilder extends CustomShaderBuilder {
   Duration? get animationDuration => null; // Unbounded animation
 
   @override
-  void setUniforms(FragmentShader shader, Size size, double time) {
+  void setUniforms(
+    FragmentShader shader,
+    Size size,
+    double time, {
+    ShaderParamValues paramValues = const {},
+  }) {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
@@ -25,8 +31,9 @@ class RingsShaderBuilder extends CustomShaderBuilder {
     FragmentShader shader,
     Size size,
     double time,
-    Widget? child,
-  ) {
+    Widget? child, {
+    ShaderParamValues paramValues = const {},
+  }) {
     return _InteractiveRingsWidget(shader: shader, size: size);
   }
 

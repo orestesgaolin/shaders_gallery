@@ -8,6 +8,11 @@ precision mediump float;
 
 uniform vec2 iResolution;
 uniform float iTime;
+uniform float u_brightness;
+uniform float u_saturation;
+uniform float u_blur;
+uniform float u_interference;
+uniform float u_curvature;
 uniform sampler2D iChannel0;
 
 out vec4 fragColor;
@@ -15,20 +20,14 @@ out vec4 fragColor;
 const float XRES = 54.0 * 8.0;
 const float YRES = 33.0 * 8.0;
 
-#define BRIGHTNESS 1.1
-#define SATURATION 0.6
-#define BLUR 0.7
 #define BLURSIZE 0.2
 #define CHROMABLUR 0.7
 #define CHROMASIZE 6.0
 #define SUBCARRIER 2.1
 #define CROSSTALK 0.1
 #define SCANFLICKER 0.33
-#define INTERFERENCE1 1.0
 #define INTERFERENCE2 0.001
 
-const float fishEyeX = 0.1;
-const float fishEyeY = 0.16;
 const float vignetteRounding = 160.0;
 const float vignetteSmoothness = 0.7;
 
@@ -42,7 +41,7 @@ const float vignetteSmoothness = 0.7;
 
 // Fish-eye effect
 vec2 fisheye(vec2 uv) {
-    uv *= vec2(1.0+(uv.y*uv.y)*fishEyeX,1.0+(uv.x*uv.x)*fishEyeY);
+    uv *= vec2(1.0 + (uv.y * uv.y) * u_curvature, 1.0 + (uv.x * uv.x) * (u_curvature * 1.6));
     return uv * 1.02;
 }
 
@@ -135,7 +134,7 @@ void main() {
     
     float r = random(vec2(scany, iTime));
     if (r > 0.995) {r *= 3.0;}
-    float ifx1 = INTERFERENCE1 * 2.0 / iResolution.x * r;
+    float ifx1 = u_interference * 2.0 / iResolution.x * r;
     float ifx2 = INTERFERENCE2 * (r * peak(uv.y, 0.2, 0.2));
     uv.x += ifx1 + -ifx2;
     
@@ -158,14 +157,14 @@ void main() {
     vec3 sat = rgb2yiq(texture(iChannel0, uv).xyz);
     vec3 lumat = sat * vec3(1.0, 0.0, 0.0);
     vec3 chroat = sat * vec3(0.0, 1.0, 1.0);
-    vec3 signal = lumat * (1.0 - BLUR) + BLUR * lsignal + chroat * (1.0 - CHROMABLUR) + CHROMABLUR * csignal;
+    vec3 signal = lumat * (1.0 - u_blur) + u_blur * lsignal + chroat * (1.0 - CHROMABLUR) + CHROMABLUR * csignal;
 
     float scanl = 0.5 + 0.5 * abs(sin(PI * uv.y * YRES));
     
     // decoding chroma saturation and phase
     
-    signal.x *= BRIGHTNESS;
-    signal.yz *= SATURATION;
+    signal.x *= u_brightness;
+    signal.yz *= u_saturation;
     
     // color subcarrier signal, crosstalk
     

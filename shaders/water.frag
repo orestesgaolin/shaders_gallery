@@ -14,6 +14,12 @@ uniform float iTime;
 uniform float iImageAspect;
 uniform float iImage2Aspect;
 uniform float iImage3Aspect;
+uniform float u_size;
+uniform float u_waves;
+uniform float u_caustic;
+uniform float u_highlights;
+uniform float u_layering;
+uniform vec3 u_colorHighlight;
 uniform sampler2D u_image;
 uniform sampler2D u_image2;
 uniform sampler2D u_image3;
@@ -21,13 +27,7 @@ uniform sampler2D u_image3;
 out vec4 fragColor;
 
 const vec4 COLOR_BACK = vec4(0.565, 0.565, 0.565, 1.0);      // #909090
-const vec4 COLOR_HIGHLIGHT = vec4(1.0, 1.0, 1.0, 1.0);       // #ffffff
-const float HIGHLIGHTS = 0.07;
-const float LAYERING = 0.5;
 const float EDGES = 0.8;
-const float WAVES = 0.3;
-const float CAUSTIC = 0.1;
-const float SIZE = 1.0;
 const float IMAGE_CYCLE_SECONDS = 6.0;
 const float IMAGE_FADE_SECONDS = 0.7;
 
@@ -126,15 +126,15 @@ void main() {
   vec2 imageUV = uv;
   vec2 patternUV = uv - .5;
   patternUV = (patternUV * vec2(aspect, 1.));
-  patternUV /= (.01 + .09 * SIZE);
+  patternUV /= (.01 + .09 * max(u_size, 0.05));
 
   float t = iTime;
 
   float wavesNoise = snoise((.3 + .1 * sin(t)) * .1 * patternUV + vec2(0., .4 * t));
 
-  float causticNoise = getCausticNoise(patternUV + WAVES * vec2(1., -1.) * wavesNoise, 2. * t, 1.5);
+  float causticNoise = getCausticNoise(patternUV + u_waves * vec2(1., -1.) * wavesNoise, 2. * t, 1.5);
 
-  causticNoise += LAYERING * getCausticNoise(patternUV + 2. * WAVES * vec2(1., -1.) * wavesNoise, 1.5 * t, 2.);
+  causticNoise += u_layering * getCausticNoise(patternUV + 2. * u_waves * vec2(1., -1.) * wavesNoise, 1.5 * t, 2.);
   causticNoise = causticNoise * causticNoise;
 
   float edgesDistortion = smoothstep(0., .1, imageUV.x);
@@ -145,10 +145,10 @@ void main() {
 
   float causticNoiseDistortion = .02 * causticNoise * edgesDistortion;
 
-  float wavesDistortion = .1 * WAVES * wavesNoise;
+  float wavesDistortion = .1 * u_waves * wavesNoise;
 
   imageUV += vec2(wavesDistortion, -wavesDistortion);
-  imageUV += (CAUSTIC * causticNoiseDistortion);
+  imageUV += (u_caustic * causticNoiseDistortion);
 
   float frame = getUvFrame(imageUV);
 
@@ -161,9 +161,8 @@ void main() {
 
   causticNoise = max(-.2, causticNoise);
 
-  float highlight = .025 * HIGHLIGHTS * causticNoise;
-  highlight *= COLOR_HIGHLIGHT.a;
-  color = mix(color, COLOR_HIGHLIGHT.rgb, .05 * HIGHLIGHTS * causticNoise);
+  float highlight = .025 * u_highlights * causticNoise;
+  color = mix(color, u_colorHighlight, .05 * u_highlights * causticNoise);
   opacity += highlight;
 
   color += highlight * (.5 + .5 * wavesNoise);

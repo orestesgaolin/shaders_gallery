@@ -17,19 +17,20 @@ uniform float iTime;
 uniform float iImageAspect;
 uniform float iImage2Aspect;
 uniform float iImage3Aspect;
+uniform float u_ditherType;
+uniform float u_pxSize;
+uniform float u_colorSteps;
+uniform float u_originalColors;
+uniform float u_inverted;
+uniform vec3 u_colorFront;
+uniform vec3 u_colorBack;
+uniform vec3 u_colorHighlight;
 uniform sampler2D u_image;
 uniform sampler2D u_image2;
 uniform sampler2D u_image3;
 
 out vec4 fragColor;
 
-const vec4 COLOR_FRONT = vec4(0.580, 1.0, 0.686, 1.0);     // #94ffaf
-const vec4 COLOR_BACK = vec4(0.0, 0.047, 0.220, 1.0);      // #000c38
-const vec4 COLOR_HIGHLIGHT = vec4(0.918, 1.0, 0.580, 1.0); // #eaff94
-const float PX_SIZE = 2.0;
-const float COLOR_STEPS = 2.0;
-const bool ORIGINAL_COLORS = false;
-const bool INVERTED = false;
 const float TYPE_CYCLE_SECONDS = 3.0;
 const float IMAGE_CYCLE_SECONDS = 6.0;
 const float IMAGE_FADE_SECONDS = 0.7;
@@ -84,7 +85,7 @@ float getBayerValue(vec2 pxUV, int levels) {
 void main() {
   vec2 fragCoord = FlutterFragCoord().xy;
 
-  float pxSize = PX_SIZE;
+  float pxSize = max(u_pxSize, 1.0);
   vec2 pxSizeUV = fragCoord - .5 * iResolution;
   pxSizeUV /= pxSize;
   vec2 canvasPixelizedUV = (floor(pxSizeUV) + .5) * pxSize;
@@ -93,11 +94,13 @@ void main() {
   vec2 ditheringNoiseUV = canvasPixelizedUV;
   vec4 image = sampleImages(normalizedUV, iResolution.x / iResolution.y);
 
-  int type = 1 + int(mod(floor(iTime / TYPE_CYCLE_SECONDS), 4.0));
+  int type = (u_ditherType < 0.5)
+    ? (1 + int(mod(floor(iTime / TYPE_CYCLE_SECONDS), 4.0)))
+    : int(floor(u_ditherType + 0.5));
   float dithering = 0.0;
 
   float lum = dot(vec3(.2126, .7152, .0722), image.rgb);
-  lum = INVERTED ? (1. - lum) : lum;
+  lum = (u_inverted > 0.5) ? (1. - lum) : lum;
 
   if (type == 1) {
     dithering = step(hash21(ditheringNoiseUV), lum);
@@ -109,7 +112,7 @@ void main() {
     dithering = getBayerValue(pxSizeUV, 3);
   }
 
-  float colorSteps = max(floor(COLOR_STEPS), 1.);
+  float colorSteps = max(floor(u_colorSteps), 1.);
   vec3 color = vec3(0.0);
   float opacity = 1.;
 
@@ -118,27 +121,23 @@ void main() {
   brightness = mix(0.0, brightness, image.a);
   float quantLum = floor(brightness * colorSteps + 0.5) / colorSteps;
 
-  if (ORIGINAL_COLORS == true) {
+  if (u_originalColors > 0.5) {
     vec3 normColor = image.rgb / max(lum, 0.001);
     color = normColor * quantLum;
 
     float quantAlpha = floor(image.a * colorSteps + 0.5) / colorSteps;
     opacity = mix(quantLum, 1., quantAlpha);
   } else {
-    vec3 fgColor = COLOR_FRONT.rgb * COLOR_FRONT.a;
-    float fgOpacity = COLOR_FRONT.a;
-    vec3 bgColor = COLOR_BACK.rgb * COLOR_BACK.a;
-    float bgOpacity = COLOR_BACK.a;
-    vec3 hlColor = COLOR_HIGHLIGHT.rgb * COLOR_HIGHLIGHT.a;
-    float hlOpacity = COLOR_HIGHLIGHT.a;
+    vec3 fgColor = u_colorFront;
+    vec3 bgColor = u_colorBack;
+    vec3 hlColor = u_colorHighlight;
 
     fgColor = mix(fgColor, hlColor, step(1.02 - .02 * colorSteps, brightness));
-    fgOpacity = mix(fgOpacity, hlOpacity, step(1.02 - .02 * colorSteps, brightness));
 
     color = fgColor * quantLum;
-    opacity = fgOpacity * quantLum;
+    opacity = quantLum;
     color += bgColor * (1.0 - opacity);
-    opacity += bgOpacity * (1.0 - opacity);
+    opacity += 1.0 - opacity;
   }
 
   fragColor = vec4(color, opacity);
