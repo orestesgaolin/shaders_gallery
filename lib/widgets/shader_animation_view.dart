@@ -7,7 +7,9 @@ import '../shader_params.dart';
 /// A widget that handles the animation and rendering of a shader.
 ///
 /// Hoists [ShaderBuilder] and [CustomShaderBuilder.childBuilder] outside the
-/// per-frame [AnimatedBuilder] to avoid per-frame widget allocations.
+/// per-frame [AnimatedBuilder], and uses [CustomShaderBuilder.effectiveTime]
+/// to skip redundant uniform writes and repaints on idle frames for
+/// non-continuous shaders (such as Image Dithering).
 class ShaderAnimationView extends StatefulWidget {
   final ShaderInfo shaderInfo;
   final ShaderParamValues paramValues;
@@ -50,9 +52,12 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
 
   late final AnimationController _controller;
   late final Animation<double> _boundedAnimation;
+  final ValueNotifier<int> _renderTick = ValueNotifier<int>(0);
 
   double _accumulatedTime = 0.0;
   double _lastRawSeconds = 0.0;
+  double _lastEffectiveTime = double.nan;
+  int _lastDisplayedDeciSecond = -1;
 
   @override
   void initState() {
@@ -71,11 +76,16 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
 
     if (shaderChanged) {
       _configureController(resetTime: true);
-    } else if (oldWidget.playing != widget.playing) {
-      if (widget.playing) {
-        _startPlayback();
-      } else {
-        _controller.stop();
+    } else {
+      if (oldWidget.paramValues != widget.paramValues) {
+        _lastEffectiveTime = double.nan;
+      }
+      if (oldWidget.playing != widget.playing) {
+        if (widget.playing) {
+          _startPlayback();
+        } else {
+          _controller.stop();
+        }
       }
     }
   }
@@ -85,8 +95,10 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
     _controller.duration = duration ?? const Duration(seconds: 3600);
     _controller.reset();
     _lastRawSeconds = 0.0;
+    _lastEffectiveTime = double.nan;
     if (resetTime) {
       _accumulatedTime = 0.0;
+      _lastDisplayedDeciSecond = 0;
       widget.timeNotifier?.value = 0.0;
     }
 
@@ -106,6 +118,7 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
 
   void _onTick() {
     final duration = widget.shaderInfo.builder.animationDuration;
+    final double currentTime;
     if (duration == null) {
       final ctrlDuration = _controller.duration;
       if (ctrlDuration == null) return;
@@ -116,9 +129,28 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
       }
       _lastRawSeconds = rawSeconds;
       _accumulatedTime += delta * widget.speed;
-      widget.timeNotifier?.value = _accumulatedTime;
+      currentTime = _accumulatedTime;
     } else {
-      widget.timeNotifier?.value = _boundedAnimation.value;
+      currentTime = _boundedAnimation.value;
+    }
+
+    // Throttle timeNotifier updates to 10Hz (0.1s steps) to avoid 60fps text
+    // repaints in the floating transport bar while keeping telemetry smooth.
+    final notifier = widget.timeNotifier;
+    if (notifier != null) {
+      final deci = (currentTime * 10).floor();
+      if (deci != _lastDisplayedDeciSecond) {
+        _lastDisplayedDeciSecond = deci;
+        notifier.value = currentTime;
+      }
+    }
+
+    // Only trigger a shader rebuild/uniform upload when the shader's effective
+    // visual time actually changes.
+    final eff = widget.shaderInfo.builder.effectiveTime(currentTime, widget.paramValues);
+    if (eff != _lastEffectiveTime) {
+      _lastEffectiveTime = eff;
+      _renderTick.value = _renderTick.value + 1;
     }
   }
 
@@ -134,6 +166,7 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
   void dispose() {
     _controller.removeListener(_onTick);
     _controller.dispose();
+    _renderTick.dispose();
     super.dispose();
   }
 
@@ -149,10 +182,10 @@ class _ShaderAnimationViewState extends State<ShaderAnimationView> with SingleTi
         (context, shader, cachedChild) {
           return LayoutBuilder(
             builder: (context, size) {
-              return AnimatedBuilder(
-                animation: _controller,
+              return ValueListenableBuilder<int>(
+                valueListenable: _renderTick,
                 child: cachedChild,
-                builder: (context, child) {
+                builder: (context, _, child) {
                   final timeValue = _currentTimeValue();
 
                   widget.shaderInfo.builder.setUniforms(

@@ -39,18 +39,28 @@ vec2 coverUV(vec2 uv, float canvasAspect, float imageAspect) {
   return (uv - .5) * scale + .5;
 }
 
-// All images stay bound and are sampled every frame so their GPU textures
-// never go cold; rebinding a texture mid-animation causes a frame drop.
-// The rotation and crossfade are pure uniform math on iTime.
+vec4 sampleSlot(int idx, vec2 uv, float canvasAspect) {
+  if (idx == 0) {
+    return texture(u_image, coverUV(uv, canvasAspect, iImageAspect));
+  } else if (idx == 1) {
+    return texture(u_image2, coverUV(uv, canvasAspect, iImage2Aspect));
+  } else {
+    return texture(u_image3, coverUV(uv, canvasAspect, iImage3Aspect));
+  }
+}
+
+// Uniform-coherent sampling: 1 texture fetch outside crossfades, 2 during fade.
 vec4 sampleImages(vec2 uv, float canvasAspect) {
   float cyclePos = mod(iTime, IMAGE_CYCLE_SECONDS);
-  float slot = mod(floor(iTime / IMAGE_CYCLE_SECONDS), 3.0);
+  int slot = int(mod(floor(iTime / IMAGE_CYCLE_SECONDS), 3.0));
   float fade = smoothstep(IMAGE_CYCLE_SECONDS - IMAGE_FADE_SECONDS, IMAGE_CYCLE_SECONDS, cyclePos);
-  vec4 img1 = texture(u_image, coverUV(uv, canvasAspect, iImageAspect));
-  vec4 img2 = texture(u_image2, coverUV(uv, canvasAspect, iImage2Aspect));
-  vec4 img3 = texture(u_image3, coverUV(uv, canvasAspect, iImage3Aspect));
-  vec4 current = (slot < .5) ? img1 : ((slot < 1.5) ? img2 : img3);
-  vec4 next = (slot < .5) ? img2 : ((slot < 1.5) ? img3 : img1);
+
+  vec4 current = sampleSlot(slot, uv, canvasAspect);
+  if (fade <= 0.001) {
+    return current;
+  }
+  int nextSlot = (slot == 2) ? 0 : (slot + 1);
+  vec4 next = sampleSlot(nextSlot, uv, canvasAspect);
   return mix(current, next, fade);
 }
 

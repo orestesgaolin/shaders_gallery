@@ -52,6 +52,12 @@ abstract class CustomShaderBuilder {
   /// rather than a FragmentProgram widget.
   bool get isCustomPainterOnly => false;
 
+  /// Maps continuous animation [time] to the quantized time that actually
+  /// affects rendered pixels. Non-continuous shaders (like Image Dithering)
+  /// override this so [ShaderAnimationView] skips redundant uniform updates
+  /// and repaints on idle frames.
+  double effectiveTime(double time, ShaderParamValues paramValues) => time;
+
   /// Set shader uniforms for the current frame.
   void setUniforms(
     FragmentShader shader,
