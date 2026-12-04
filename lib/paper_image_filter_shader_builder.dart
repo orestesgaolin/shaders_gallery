@@ -39,21 +39,34 @@ class PaperImageFilterShaderBuilder extends CustomShaderBuilder {
   static Future<ui.Image> _decode(String key) async {
     final data = await rootBundle.load(key);
     final buffer = await ui.ImmutableBuffer.fromUint8List(data.buffer.asUint8List());
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    final codec = await descriptor.instantiateCodec();
-    final frame = await codec.getNextFrame();
-    final image = frame.image;
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    final ui.Image image;
+    try {
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      codec = await descriptor.instantiateCodec();
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
+    }
     // Convert to raw pixels so the engine can never lazily re-decode the
     // JPEG mid-animation (a source of frame drops, especially on web)
     final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (byteData == null) {
       return image;
     }
+    final width = image.width;
+    final height = image.height;
+    image.dispose();
+
     final completer = Completer<ui.Image>();
     ui.decodeImageFromPixels(
       byteData.buffer.asUint8List(),
-      image.width,
-      image.height,
+      width,
+      height,
       ui.PixelFormat.rgba8888,
       completer.complete,
     );

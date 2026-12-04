@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
 import 'dart:ui';
 import 'shader_builder.dart';
-import 'package:flutter/scheduler.dart';
 
 class DistortedMotionShaderBuilder extends CustomShaderBuilder {
   const DistortedMotionShaderBuilder();
@@ -46,19 +46,17 @@ class _ShaderWidget extends StatefulWidget {
   State<_ShaderWidget> createState() => _ShaderWidgetState();
 }
 
-class _ShaderWidgetState extends State<_ShaderWidget> with TickerProviderStateMixin {
+class _ShaderWidgetState extends State<_ShaderWidget> with SingleTickerProviderStateMixin {
   final scrollController = ScrollController();
   final ValueNotifier<double> _velocity = ValueNotifier(0);
   Ticker? _ticker;
   double _lastPosition = 0.0;
   double _smoothedVelocity = 0.0;
   static const double alpha = 0.1; // Smoothing factor
-  int _seed = 0;
 
   @override
   void initState() {
     super.initState();
-    _seed = DateTime.now().second;
     widget.shader.setFloat(3, 0.0); // Initial velocity y
     _ticker = createTicker((_) {
       if (scrollController.hasClients) {
@@ -74,47 +72,39 @@ class _ShaderWidgetState extends State<_ShaderWidget> with TickerProviderStateMi
   }
 
   @override
+  void didUpdateWidget(covariant _ShaderWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shader != widget.shader) {
+      widget.shader.setFloat(3, _smoothedVelocity);
+    }
+  }
+
+  @override
   void dispose() {
     _ticker?.dispose();
     scrollController.dispose();
+    _velocity.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    var listView = NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (notification is ScrollUpdateNotification) {
-          // The velocity is calculated in the ticker for smoothness.
-        }
-        return true;
-      },
-      child: ListView.builder(
-        controller: scrollController,
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-
-        itemBuilder: (context, index) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8.0),
-            child: Container(
-              height: 200,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: index.isEven ? Colors.blue : Colors.red,
-                borderRadius: BorderRadius.circular(8),
-                // image: DecorationImage(
-                //   image: NetworkImage('https://picsum.photos/id/${index % 5 + _seed}/600/200'),
-                //   fit: BoxFit.cover,
-                // ),
-              ),
-              // child: Image.network(
-              //   'https://picsum.photos/id/${index % 5 + _seed}/600/200',
-              //   fit: BoxFit.cover,
-              // ),
+    final listView = ListView.builder(
+      controller: scrollController,
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      itemBuilder: (context, index) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8.0),
+          child: Container(
+            height: 200,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: index.isEven ? Colors.blue : Colors.red,
+              borderRadius: BorderRadius.circular(8),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
     return Stack(
       children: [
