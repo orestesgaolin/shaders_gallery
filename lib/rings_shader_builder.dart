@@ -16,10 +16,7 @@ class RingsShaderBuilder extends CustomShaderBuilder {
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
-      ..setFloat(2, time)
-      ..setFloat(3, 0.5);
-    // ..setFloat(4, size.width * 0.5) // Default interaction point X (center)
-    // ..setFloat(5, size.height * 0.5); // Default interaction point Y (center)
+      ..setFloat(2, time);
   }
 
   @override
@@ -30,7 +27,7 @@ class RingsShaderBuilder extends CustomShaderBuilder {
     double time,
     Widget? child,
   ) {
-    return _InteractiveRingsWidget(shader: shader);
+    return _InteractiveRingsWidget(shader: shader, size: size);
   }
 
   @override
@@ -41,17 +38,41 @@ class RingsShaderBuilder extends CustomShaderBuilder {
 
 class _InteractiveRingsWidget extends StatefulWidget {
   final FragmentShader shader;
+  final Size size;
 
-  const _InteractiveRingsWidget({required this.shader});
+  const _InteractiveRingsWidget({required this.shader, required this.size});
 
   @override
   State<_InteractiveRingsWidget> createState() => _InteractiveRingsWidgetState();
 }
 
 class _InteractiveRingsWidgetState extends State<_InteractiveRingsWidget> {
-  double _mouseX = 0.0;
-  double _mouseY = 0.0;
-  double _interactionStrength = 2.0;
+  late double _mouseX;
+  late double _mouseY;
+  double _interactionStrength = 0.5;
+
+  @override
+  void initState() {
+    super.initState();
+    _mouseX = widget.size.width * 0.5;
+    _mouseY = widget.size.height * 0.5;
+    _applyInteractionUniforms();
+  }
+
+  @override
+  void didUpdateWidget(covariant _InteractiveRingsWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shader != widget.shader) {
+      _applyInteractionUniforms();
+    }
+  }
+
+  void _applyInteractionUniforms() {
+    widget.shader
+      ..setFloat(3, _interactionStrength)
+      ..setFloat(4, _mouseX)
+      ..setFloat(5, _mouseY);
+  }
 
   void _updateInteraction(double x, double y, double strength) {
     setState(() {
@@ -59,56 +80,31 @@ class _InteractiveRingsWidgetState extends State<_InteractiveRingsWidget> {
       _mouseY = y;
       _interactionStrength = strength;
     });
-    widget.shader
-      ..setFloat(3, strength)
-      ..setFloat(4, x)
-      ..setFloat(5, y);
+    _applyInteractionUniforms();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        GestureDetector(
-          onTapDown: (details) {
-            _updateInteraction(details.localPosition.dx, details.localPosition.dy, 1.0);
-          },
-          onTapUp: (_) {
-            _updateInteraction(_mouseX, _mouseY, 0.5);
-          },
-          onPanUpdate: (details) {
-            _updateInteraction(details.localPosition.dx, details.localPosition.dy, 0.8);
-          },
-          onPanEnd: (_) {
-            _updateInteraction(_mouseX, _mouseY, 0.5);
-          },
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _RingsShaderPainter(widget.shader),
-          ),
-        ),
-        // Debug text overlay
-        // Positioned(
-        //   left: 16,
-        //   bottom: 16,
-        //   child: Container(
-        //     padding: const EdgeInsets.all(8),
-        //     decoration: BoxDecoration(
-        //       color: Colors.black54,
-        //       borderRadius: BorderRadius.circular(4),
-        //     ),
-        //     child: Text(
-        //       'Mouse: (${_mouseX.toStringAsFixed(1)}, ${_mouseY.toStringAsFixed(1)})\n'
-        //       'Strength: ${_interactionStrength.toStringAsFixed(2)}',
-        //       style: const TextStyle(
-        //         color: Colors.white,
-        //         fontSize: 12,
-        //         fontFamily: 'monospace',
-        //       ),
-        //     ),
-        //   ),
-        // ),
-      ],
+    return GestureDetector(
+      onTapDown: (details) {
+        _updateInteraction(details.localPosition.dx, details.localPosition.dy, 1.0);
+      },
+      onTapUp: (_) {
+        _updateInteraction(_mouseX, _mouseY, 0.5);
+      },
+      onTapCancel: () {
+        _updateInteraction(_mouseX, _mouseY, 0.5);
+      },
+      onPanUpdate: (details) {
+        _updateInteraction(details.localPosition.dx, details.localPosition.dy, 0.8);
+      },
+      onPanEnd: (_) {
+        _updateInteraction(_mouseX, _mouseY, 0.5);
+      },
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _RingsShaderPainter(widget.shader),
+      ),
     );
   }
 }

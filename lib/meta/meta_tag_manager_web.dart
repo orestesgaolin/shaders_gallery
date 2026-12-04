@@ -44,12 +44,10 @@ class MetaTagManagerWeb implements MetaTagManagerInterface {
     _updateMetaProperty('twitter:description', fullDescription);
     _updateMetaProperty('twitter:image', imageUrl);
 
-    // Add article-specific tags
+    // Add article-specific tags and canonical URL pointing to this gallery page
     _updateMetaProperty('article:author', author);
-    if (sourceUrl != null) {
-      _updateMetaProperty('article:section', 'Shaders');
-      _addCanonicalLink(sourceUrl);
-    }
+    _updateMetaProperty('article:section', 'Shaders');
+    _addCanonicalLink(fullUrl);
   }
 
   @override
@@ -88,9 +86,7 @@ class MetaTagManagerWeb implements MetaTagManagerInterface {
 
   @override
   String getShaderImageUrl(String shaderPath) {
-    // Convert shader path to image filename
-    final imageName = '${shaderPath.replaceAll('-', '_')}.png';
-    return '$baseUrl/assets/screenshots/$imageName';
+    return '$baseUrl/assets/screenshots/$shaderPath.png';
   }
 
   /// Updates or creates a meta tag with name attribute

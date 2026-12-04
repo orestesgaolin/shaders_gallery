@@ -28,22 +28,38 @@ class _ShaderSourceViewerState extends State<ShaderSourceViewer> {
     _loadShaderSource();
   }
 
+  @override
+  void didUpdateWidget(covariant ShaderSourceViewer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.assetKey != widget.assetKey) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+        _sourceCode = null;
+      });
+      _loadShaderSource();
+    }
+  }
+
   Future<void> _loadShaderSource() async {
+    final requestedAssetKey = widget.assetKey;
     try {
       // Convert shader path to asset path
       // e.g., 'shaders/crt_shader.frag' -> 'assets/shaders_text/crt_shader.frag'
-      String assetPath = widget.assetKey;
+      String assetPath = requestedAssetKey;
       if (assetPath.startsWith('shaders/')) {
         final basename = assetPath.split('/').last;
         assetPath = 'assets/shaders_text/$basename';
       }
 
       final source = await rootBundle.loadString(assetPath);
+      if (!mounted || widget.assetKey != requestedAssetKey) return;
       setState(() {
         _sourceCode = source;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted || widget.assetKey != requestedAssetKey) return;
       // Handle loading errors
       String errorMessage;
 
